@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(\"C:\\\\Users\\\\rodri\\\\AppData\\\\Local\\\\Android\\\\sdk\\\\platform-tools\\\\adb.exe\" -s emulator-5554 shell df /data)",
+      "Bash(\"C:\\\\Users\\\\rodri\\\\AppData\\\\Local\\\\Android\\\\sdk\\\\platform-tools\\\\adb.exe\" -s emulator-5554 shell 'df /data')"
+    ]
+  }
+}
