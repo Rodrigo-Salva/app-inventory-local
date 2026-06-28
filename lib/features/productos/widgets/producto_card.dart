@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -26,8 +27,16 @@ class ProductoCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: const Color(0xFFF4F6F9), // Light background for icon
                 borderRadius: BorderRadius.circular(12),
+                image: producto.imagen.isNotEmpty 
+                  ? DecorationImage(
+                      image: FileImage(File(producto.imagen)),
+                      fit: BoxFit.cover,
+                    )
+                  : null,
               ),
-              child: Icon(producto.icono, size: 24, color: theme.colorScheme.primary),
+              child: producto.imagen.isEmpty 
+                ? Icon(producto.icono, size: 24, color: theme.colorScheme.primary)
+                : null,
             ),
             const SizedBox(width: 16),
             Expanded(

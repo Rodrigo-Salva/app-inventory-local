@@ -1,5 +1,8 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
-
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as p;
 import 'package:simple_barcode_scanner/simple_barcode_scanner.dart';
 
 import '../data/producto_repository.dart';
@@ -28,9 +31,13 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
   
   int? _categoriaId;
   late String _codigo;
+  String _imagen = '';
+  
   bool _guardando = false;
   bool _cargandoCategorias = true;
   List<Categoria> _categorias = [];
+  
+  final ImagePicker _picker = ImagePicker();
 
   bool get _esEdicion => widget.producto != null;
 
@@ -44,6 +51,7 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
     _descripcionCtrl = TextEditingController(text: p?.descripcion ?? '');
     _categoriaId = p?.categoriaId;
     _codigo = p?.codigo ?? CodigoGenerator.generar();
+    _imagen = p?.imagen ?? '';
     
     _cargarCategorias();
   }
@@ -68,6 +76,68 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
     super.dispose();
   }
 
+  Future<void> _seleccionarImagen(ImageSource source) async {
+    try {
+      final XFile? pickedFile = await _picker.pickImage(source: source, imageQuality: 70);
+      if (pickedFile != null) {
+        // Guardar la imagen localmente
+        final appDir = await getApplicationDocumentsDirectory();
+        final fileName = '${DateTime.now().millisecondsSinceEpoch}_${p.basename(pickedFile.path)}';
+        final savedImage = await File(pickedFile.path).copy(p.join(appDir.path, fileName));
+        
+        setState(() {
+          _imagen = savedImage.path;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error al seleccionar imagen: $e')),
+        );
+      }
+    }
+  }
+
+  void _mostrarOpcionesImagen() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt),
+              title: const Text('Tomar Foto'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _seleccionarImagen(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Elegir de la Galería'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _seleccionarImagen(ImageSource.gallery);
+              },
+            ),
+            if (_imagen.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.delete, color: Colors.red),
+                title: const Text('Quitar Foto', style: TextStyle(color: Colors.red)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  setState(() => _imagen = '');
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _guardar() async {
     if (!_formKey.currentState!.validate()) return;
     if (_categoriaId == null) {
@@ -88,8 +158,9 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
         nombre: _nombreCtrl.text.trim(),
         categoriaId: _categoriaId!,
         precio: double.parse(_precioCtrl.text.trim()),
-        stock: widget.producto!.stock, // El stock no cambia por esta vía al editar
+        stock: widget.producto!.stock, 
         descripcion: _descripcionCtrl.text.trim(),
+        imagen: _imagen,
       );
       await ProductoRepository().update(producto);
     } else {
@@ -98,8 +169,9 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
         nombre: _nombreCtrl.text.trim(),
         categoriaId: _categoriaId!,
         precio: double.parse(_precioCtrl.text.trim()),
-        stock: 0, // Iniciamos en 0, el movimiento lo sumará
+        stock: 0, 
         descripcion: _descripcionCtrl.text.trim(),
+        imagen: _imagen,
       );
       final prodGuardado = await ProductoRepository().create(producto);
 
@@ -123,12 +195,6 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
       labelText: label,
       prefixIcon: Icon(icon, size: 22, color: Theme.of(context).colorScheme.primary),
     );
-  }
-
-  IconData _getIconForCurrentCategory() {
-    if (_categoriaId == null) return Icons.category;
-    final cat = _categorias.firstWhere((c) => c.id == _categoriaId, orElse: () => _categorias.first);
-    return iconosDisponibles[cat.icono] ?? Icons.category;
   }
 
   Future<void> _escanearCodigo() async {
@@ -160,14 +226,38 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
           children: [
+            Center(
+              child: GestureDetector(
+                onTap: _mostrarOpcionesImagen,
+                child: Container(
+                  width: 120,
+                  height: 120,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primaryContainer,
+                    shape: BoxShape.circle,
+                    image: _imagen.isNotEmpty 
+                      ? DecorationImage(
+                          image: FileImage(File(_imagen)),
+                          fit: BoxFit.cover,
+                        )
+                      : null,
+                  ),
+                  child: _imagen.isEmpty 
+                    ? Icon(Icons.add_a_photo, size: 40, color: theme.colorScheme.onPrimaryContainer)
+                    : null,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Center(
+              child: TextButton(
+                onPressed: _mostrarOpcionesImagen,
+                child: Text(_imagen.isEmpty ? 'Añadir Foto' : 'Cambiar Foto'),
+              ),
+            ),
+            const Divider(height: 32),
             Row(
               children: [
-                CircleAvatar(
-                  radius: 26,
-                  backgroundColor: theme.colorScheme.primaryContainer,
-                  child: Icon(_getIconForCurrentCategory(), color: theme.colorScheme.onPrimaryContainer),
-                ),
-                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -198,7 +288,7 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
                 ],
               ],
             ),
-            const Divider(height: 32),
+            const SizedBox(height: 20),
             TextFormField(
               controller: _nombreCtrl,
               decoration: _decoracion(label: 'Nombre', icon: Icons.label_outline),

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -169,13 +170,21 @@ class _ProductoDetailScreenState extends State<ProductoDetailScreen> {
               child: Column(
                 children: [
                   Container(
-                    width: 100,
-                    height: 100,
+                    width: 120,
+                    height: 120,
                     decoration: BoxDecoration(
                       color: const Color(0xFFF4F6F9),
                       borderRadius: BorderRadius.circular(24),
+                      image: _producto.imagen.isNotEmpty 
+                        ? DecorationImage(
+                            image: FileImage(File(_producto.imagen)),
+                            fit: BoxFit.cover,
+                          )
+                        : null,
                     ),
-                    child: Icon(_producto.icono, size: 48, color: theme.colorScheme.primary),
+                    child: _producto.imagen.isEmpty 
+                      ? Icon(_producto.icono, size: 48, color: theme.colorScheme.primary)
+                      : null,
                   ),
                   const SizedBox(height: 16),
                   Text(
