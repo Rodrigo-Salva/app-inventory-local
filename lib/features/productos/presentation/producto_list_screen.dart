@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:simple_barcode_scanner/simple_barcode_scanner.dart';
 
-import '../data/database_helper.dart';
-import '../models/producto.dart';
+import '../data/producto_repository.dart';
+import '../../categorias/data/categoria_repository.dart';
+import '../domain/producto.dart';
 import '../widgets/producto_card.dart';
 import 'producto_detail_screen.dart';
 import 'producto_form_screen.dart';
+import '../../categorias/presentation/categoria_list_screen.dart';
 
 class ProductoListScreen extends StatefulWidget {
   const ProductoListScreen({super.key});
@@ -18,16 +21,39 @@ class _ProductoListScreenState extends State<ProductoListScreen> {
   List<Producto> _productos = [];
   String _busqueda = '';
   bool _cargando = true;
+  late final TextEditingController _busquedaCtrl;
 
   @override
   void initState() {
     super.initState();
+    _busquedaCtrl = TextEditingController();
     _cargarProductos();
+  }
+
+  @override
+  void dispose() {
+    _busquedaCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _escanearBusqueda() async {
+    final res = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const SimpleBarcodeScannerPage(),
+      ),
+    );
+    if (res is String && res != '-1' && res.isNotEmpty) {
+      setState(() {
+        _busqueda = res;
+        _busquedaCtrl.text = res;
+      });
+    }
   }
 
   Future<void> _cargarProductos() async {
     setState(() => _cargando = true);
-    final productos = await DatabaseHelper.instance.readAll();
+    final productos = await ProductoRepository().readAll();
     setState(() {
       _productos = productos;
       _cargando = false;
@@ -40,7 +66,7 @@ class _ProductoListScreenState extends State<ProductoListScreen> {
     return _productos
         .where((p) =>
             p.nombre.toLowerCase().contains(q) ||
-            p.categoria.toLowerCase().contains(q) ||
+            (p.categoriaNombre?.toLowerCase().contains(q) ?? false) ||
             p.codigo.toLowerCase().contains(q))
         .toList();
   }
@@ -69,7 +95,7 @@ class _ProductoListScreenState extends State<ProductoListScreen> {
   }
 
   Future<void> _eliminar(Producto producto) async {
-    await DatabaseHelper.instance.delete(producto.id!);
+    await ProductoRepository().delete(producto.id!);
     _cargarProductos();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -105,6 +131,16 @@ class _ProductoListScreenState extends State<ProductoListScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Inventario', style: TextStyle(fontWeight: FontWeight.bold)),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.category_rounded),
+            tooltip: 'Administrar Categorías',
+            onPressed: () {
+              // Navegaremos a CategoriaListScreen
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const CategoriaListScreen()));
+            },
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -139,6 +175,7 @@ class _ProductoListScreenState extends State<ProductoListScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: TextField(
+              controller: _busquedaCtrl,
               onChanged: (v) => setState(() => _busqueda = v),
               decoration: InputDecoration(
                 hintText: 'Buscar producto o código...',
@@ -146,12 +183,24 @@ class _ProductoListScreenState extends State<ProductoListScreen> {
                 isDense: true,
                 filled: true,
                 fillColor: const Color(0xFFF2F3F5),
-                suffixIcon: _busqueda.isEmpty
-                    ? null
-                    : IconButton(
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_busqueda.isNotEmpty)
+                      IconButton(
                         icon: const Icon(Icons.close, size: 18),
-                        onPressed: () => setState(() => _busqueda = ''),
+                        onPressed: () => setState(() {
+                          _busqueda = '';
+                          _busquedaCtrl.clear();
+                        }),
                       ),
+                    IconButton(
+                      icon: const Icon(Icons.qr_code_scanner, size: 20),
+                      color: theme.colorScheme.primary,
+                      onPressed: _escanearBusqueda,
+                    ),
+                  ],
+                ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none,

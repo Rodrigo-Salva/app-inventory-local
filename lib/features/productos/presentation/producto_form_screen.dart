@@ -1,7 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../data/database_helper.dart';
-import '../models/producto.dart';
+import 'package:simple_barcode_scanner/simple_barcode_scanner.dart';
+
+import '../data/producto_repository.dart';
+import '../../categorias/data/categoria_repository.dart';
+import '../../movimientos/data/movimiento_repository.dart';
+import '../../../core/utils/codigo_generator.dart';
+import '../domain/producto.dart';
+import '../../categorias/domain/categoria.dart';
+import '../../movimientos/domain/movimiento.dart';
 
 class ProductoFormScreen extends StatefulWidget {
   final Producto? producto;
@@ -18,9 +25,12 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
   late final TextEditingController _precioCtrl;
   late final TextEditingController _stockCtrl;
   late final TextEditingController _descripcionCtrl;
-  late String _categoria;
+  
+  int? _categoriaId;
   late String _codigo;
   bool _guardando = false;
+  bool _cargandoCategorias = true;
+  List<Categoria> _categorias = [];
 
   bool get _esEdicion => widget.producto != null;
 
@@ -32,8 +42,21 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
     _precioCtrl = TextEditingController(text: p != null ? p.precio.toString() : '');
     _stockCtrl = TextEditingController(text: p != null ? p.stock.toString() : '');
     _descripcionCtrl = TextEditingController(text: p?.descripcion ?? '');
-    _categoria = p?.categoria ?? categorias.first;
+    _categoriaId = p?.categoriaId;
     _codigo = p?.codigo ?? CodigoGenerator.generar();
+    
+    _cargarCategorias();
+  }
+
+  Future<void> _cargarCategorias() async {
+    final categorias = await CategoriaRepository().readAll();
+    setState(() {
+      _categorias = categorias;
+      _cargandoCategorias = false;
+      if (_categoriaId == null && categorias.isNotEmpty) {
+        _categoriaId = categorias.first.id;
+      }
+    });
   }
 
   @override
@@ -47,22 +70,49 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
 
   Future<void> _guardar() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_categoriaId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Selecciona una categoría')),
+      );
+      return;
+    }
+
     setState(() => _guardando = true);
 
-    final producto = Producto(
-      id: widget.producto?.id,
-      codigo: _codigo,
-      nombre: _nombreCtrl.text.trim(),
-      categoria: _categoria,
-      precio: double.parse(_precioCtrl.text.trim()),
-      stock: int.parse(_stockCtrl.text.trim()),
-      descripcion: _descripcionCtrl.text.trim(),
-    );
+    final stockIngresado = int.parse(_stockCtrl.text.trim());
 
     if (_esEdicion) {
-      await DatabaseHelper.instance.update(producto);
+      final producto = Producto(
+        id: widget.producto?.id,
+        codigo: _codigo,
+        nombre: _nombreCtrl.text.trim(),
+        categoriaId: _categoriaId!,
+        precio: double.parse(_precioCtrl.text.trim()),
+        stock: widget.producto!.stock, // El stock no cambia por esta vía al editar
+        descripcion: _descripcionCtrl.text.trim(),
+      );
+      await ProductoRepository().update(producto);
     } else {
-      await DatabaseHelper.instance.create(producto);
+      final producto = Producto(
+        codigo: _codigo,
+        nombre: _nombreCtrl.text.trim(),
+        categoriaId: _categoriaId!,
+        precio: double.parse(_precioCtrl.text.trim()),
+        stock: 0, // Iniciamos en 0, el movimiento lo sumará
+        descripcion: _descripcionCtrl.text.trim(),
+      );
+      final prodGuardado = await ProductoRepository().create(producto);
+
+      if (stockIngresado > 0) {
+        final mov = Movimiento(
+          productoId: prodGuardado.id!,
+          tipo: TipoMovimiento.ENTRADA,
+          cantidad: stockIngresado,
+          fecha: DateTime.now(),
+          nota: 'Stock inicial',
+        );
+        await MovimientoRepository().registrarMovimiento(mov);
+      }
     }
 
     if (mounted) Navigator.pop(context, true);
@@ -75,6 +125,26 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
     );
   }
 
+  IconData _getIconForCurrentCategory() {
+    if (_categoriaId == null) return Icons.category;
+    final cat = _categorias.firstWhere((c) => c.id == _categoriaId, orElse: () => _categorias.first);
+    return iconosDisponibles[cat.icono] ?? Icons.category;
+  }
+
+  Future<void> _escanearCodigo() async {
+    final res = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const SimpleBarcodeScannerPage(),
+      ),
+    );
+    if (res is String && res != '-1' && res.isNotEmpty) {
+      setState(() {
+        _codigo = res;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -83,7 +153,9 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
       appBar: AppBar(
         title: Text(_esEdicion ? 'Editar producto' : 'Nuevo producto'),
       ),
-      body: Form(
+      body: _cargandoCategorias 
+        ? const Center(child: CircularProgressIndicator())
+        : Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
@@ -93,7 +165,7 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
                 CircleAvatar(
                   radius: 26,
                   backgroundColor: theme.colorScheme.primaryContainer,
-                  child: Icon(iconosPorCategoria[_categoria] ?? Icons.category, color: theme.colorScheme.onPrimaryContainer),
+                  child: Icon(_getIconForCurrentCategory(), color: theme.colorScheme.onPrimaryContainer),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -111,12 +183,19 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
                     ],
                   ),
                 ),
-                if (!_esEdicion)
+                if (!_esEdicion) ...[
                   IconButton(
-                    tooltip: 'Generar otro código',
+                    tooltip: 'Escanear código',
+                    icon: const Icon(Icons.qr_code_scanner),
+                    color: theme.colorScheme.primary,
+                    onPressed: _escanearCodigo,
+                  ),
+                  IconButton(
+                    tooltip: 'Generar código aleatorio',
                     icon: const Icon(Icons.refresh),
                     onPressed: () => setState(() => _codigo = CodigoGenerator.generar()),
                   ),
+                ],
               ],
             ),
             const Divider(height: 32),
@@ -126,11 +205,15 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
               validator: (v) => (v == null || v.trim().isEmpty) ? 'Ingresa el nombre' : null,
             ),
             const SizedBox(height: 20),
-            DropdownButtonFormField<String>(
-              initialValue: _categoria,
+            DropdownButtonFormField<int>(
+              value: _categoriaId,
               decoration: _decoracion(label: 'Categoría', icon: Icons.category_outlined),
-              items: categorias.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-              onChanged: (v) => setState(() => _categoria = v ?? _categoria),
+              items: _categorias.map((c) => DropdownMenuItem(
+                value: c.id, 
+                child: Text(c.nombre),
+              )).toList(),
+              onChanged: (v) => setState(() => _categoriaId = v),
+              validator: (v) => v == null ? 'Requerido' : null,
             ),
             const SizedBox(height: 20),
             Row(
@@ -152,7 +235,10 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
                   child: TextFormField(
                     controller: _stockCtrl,
                     keyboardType: TextInputType.number,
-                    decoration: _decoracion(label: 'Stock', icon: Icons.inventory_2_outlined),
+                    readOnly: _esEdicion,
+                    decoration: _decoracion(label: 'Stock', icon: Icons.inventory_2_outlined).copyWith(
+                      helperText: _esEdicion ? 'Usar historial' : null,
+                    ),
                     validator: (v) {
                       final value = int.tryParse(v?.trim() ?? '');
                       if (value == null || value < 0) return 'Inválido';

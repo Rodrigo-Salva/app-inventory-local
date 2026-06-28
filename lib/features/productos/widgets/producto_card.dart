@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../models/producto.dart';
+import '../domain/producto.dart';
 
 class ProductoCard extends StatelessWidget {
   final Producto producto;

@@ -1,19 +1,17 @@
 import 'package:flutter/material.dart';
 
-const List<String> categorias = [
-  'Electrónica',
-  'Alimentos',
-  'Ropa',
-  'Hogar',
-  'Otros',
-];
-
-const Map<String, IconData> iconosPorCategoria = {
-  'Electrónica': Icons.devices_other,
-  'Alimentos': Icons.local_grocery_store,
-  'Ropa': Icons.checkroom,
-  'Hogar': Icons.chair,
-  'Otros': Icons.category,
+/// Mapa de iconos disponibles para asociar a una categoría.
+const Map<String, IconData> iconosDisponibles = {
+  'devices_other': Icons.devices_other,
+  'local_grocery_store': Icons.local_grocery_store,
+  'checkroom': Icons.checkroom,
+  'chair': Icons.chair,
+  'category': Icons.category,
+  'toys': Icons.toys,
+  'fastfood': Icons.fastfood,
+  'sports_soccer': Icons.sports_soccer,
+  'medical_services': Icons.medical_services,
+  'school': Icons.school,
 };
 
 /// Nombres de columnas y tipos SQL centralizados: evita "magic strings"
@@ -29,70 +27,74 @@ class ProductoFields {
   static const String id = 'id';
   static const String codigo = 'codigo';
   static const String nombre = 'nombre';
-  static const String categoria = 'categoria';
+  static const String categoriaId = 'categoria_id';
   static const String precio = 'precio';
   static const String stock = 'stock';
   static const String descripcion = 'descripcion';
+
+  // Alias para las columnas del JOIN
+  static const String categoriaNombre = 'categoria_nombre';
+  static const String categoriaIcono = 'categoria_icono';
 
   static const List<String> values = [
     id,
     codigo,
     nombre,
-    categoria,
+    categoriaId,
     precio,
     stock,
     descripcion,
   ];
 }
 
-/// Genera códigos únicos tipo SKU (ej. "PRD-7F3K9") sin depender de la base
-/// de datos: combina la hora actual en base36 con un sufijo aleatorio.
-class CodigoGenerator {
-  static String generar() {
-    final marcaTiempo = DateTime.now().millisecondsSinceEpoch
-        .toRadixString(36)
-        .toUpperCase();
-    final sufijo = marcaTiempo.substring(marcaTiempo.length - 5);
-    return 'PRD-$sufijo';
-  }
-}
+
 
 class Producto {
   final int? id;
   final String codigo;
   final String nombre;
-  final String categoria;
+  final int categoriaId;
   final double precio;
   final int stock;
   final String descripcion;
+  
+  // Propiedades unidas (JOIN) desde la tabla de categorías
+  final String? categoriaNombre;
+  final String? categoriaIcono;
 
   const Producto({
     this.id,
     required this.codigo,
     required this.nombre,
-    required this.categoria,
+    required this.categoriaId,
     required this.precio,
     required this.stock,
     this.descripcion = '',
+    this.categoriaNombre,
+    this.categoriaIcono,
   });
 
   Producto copy({
     int? id,
     String? codigo,
     String? nombre,
-    String? categoria,
+    int? categoriaId,
     double? precio,
     int? stock,
     String? descripcion,
+    String? categoriaNombre,
+    String? categoriaIcono,
   }) {
     return Producto(
       id: id ?? this.id,
       codigo: codigo ?? this.codigo,
       nombre: nombre ?? this.nombre,
-      categoria: categoria ?? this.categoria,
+      categoriaId: categoriaId ?? this.categoriaId,
       precio: precio ?? this.precio,
       stock: stock ?? this.stock,
       descripcion: descripcion ?? this.descripcion,
+      categoriaNombre: categoriaNombre ?? this.categoriaNombre,
+      categoriaIcono: categoriaIcono ?? this.categoriaIcono,
     );
   }
 
@@ -101,7 +103,7 @@ class Producto {
       ProductoFields.id: id,
       ProductoFields.codigo: codigo,
       ProductoFields.nombre: nombre,
-      ProductoFields.categoria: categoria,
+      ProductoFields.categoriaId: categoriaId,
       ProductoFields.precio: precio,
       ProductoFields.stock: stock,
       ProductoFields.descripcion: descripcion,
@@ -113,12 +115,14 @@ class Producto {
       id: json[ProductoFields.id] as int?,
       codigo: json[ProductoFields.codigo] as String? ?? '',
       nombre: json[ProductoFields.nombre] as String,
-      categoria: json[ProductoFields.categoria] as String,
+      categoriaId: json[ProductoFields.categoriaId] as int? ?? 1,
       precio: (json[ProductoFields.precio] as num).toDouble(),
       stock: json[ProductoFields.stock] as int,
       descripcion: json[ProductoFields.descripcion] as String? ?? '',
+      categoriaNombre: json[ProductoFields.categoriaNombre] as String?,
+      categoriaIcono: json[ProductoFields.categoriaIcono] as String?,
     );
   }
 
-  IconData get icono => iconosPorCategoria[categoria] ?? Icons.category;
+  IconData get icono => iconosDisponibles[categoriaIcono ?? 'category'] ?? Icons.category;
 }
