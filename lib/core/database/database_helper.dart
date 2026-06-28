@@ -24,7 +24,7 @@ class DatabaseHelper {
     final path = join(databasePath, _dbName);
     return openDatabase(
       path,
-      version: 5,
+      version: 6,
       onCreate: _createDatabase,
       onUpgrade: _upgradeDatabase,
       onConfigure: _onConfigure,
@@ -56,6 +56,7 @@ class DatabaseHelper {
         ${ProductoFields.precio} ${ProductoFields.realType},
         ${ProductoFields.stock} ${ProductoFields.intType},
         ${ProductoFields.descripcion} TEXT NOT NULL DEFAULT '',
+        ${ProductoFields.imagen} TEXT NOT NULL DEFAULT '',
         FOREIGN KEY (${ProductoFields.categoriaId}) REFERENCES ${CategoriaFields.tableName} (${CategoriaFields.id}) ON DELETE RESTRICT
       )
     ''');
@@ -125,6 +126,11 @@ class DatabaseHelper {
           FOREIGN KEY (${MovimientoFields.productoId}) REFERENCES ${ProductoFields.tableName} (${ProductoFields.id}) ON DELETE CASCADE
         )
       ''');
+    }
+    if (oldVersion < 6) {
+      await db.execute(
+        "ALTER TABLE ${ProductoFields.tableName} ADD COLUMN ${ProductoFields.imagen} TEXT NOT NULL DEFAULT ''",
+      );
     }
   }
 
