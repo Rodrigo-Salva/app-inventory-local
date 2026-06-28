@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'producto_list_screen.dart';
+import '../../productos/presentation/producto_list_screen.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
